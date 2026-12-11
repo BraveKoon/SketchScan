@@ -1,0 +1,25 @@
+{
+  "id": "sketchscan",
+  "name": "SketchScan",
+  "series": "Sketch",
+  "tagline": "찍으면 바로 PDF",
+  "description": "카메라나 사진으로 문서를 스캔해 PDF로 만드는 무료 스캐너. 페이지 제한·워터마크·광고·로그인이 없고 모든 처리는 기기 안에서 이뤄집니다.",
+  "free": true,
+  "repository": "https://github.com/BraveKoon/SketchScan",
+  "icon": "desktop/build/icon.png",
+  "theme": { "background": "#F4F1EA", "surface": "#FFFFFF", "accent": "#D97757" },
+  "downloads": {
+    "windows": {
+      "label": "Windows 설치 파일 (.exe)",
+      "file": "SketchScan-Setup.exe",
+      "url": "https://github.com/BraveKoon/SketchScan/releases/latest/download/SketchScan-Setup.exe"
+    },
+    "macos": {
+      "label": "macOS 설치 파일 (.pkg, Apple Silicon + Intel)",
+      "file": "SketchScan.pkg",
+      "url": "https://github.com/BraveKoon/SketchScan/releases/latest/download/SketchScan.pkg"
+    },
+    "releases": "https://github.com/BraveKoon/SketchScan/releases/latest"
+  },
+  "ios": { "bundleId": "com.bravekoon.sketchscan", "distribution": "testflight" }
+}

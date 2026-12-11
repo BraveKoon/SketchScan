@@ -1,0 +1,82 @@
+{
+  "name": "sketchscan-desktop",
+  "productName": "SketchScan",
+  "version": "0.1.0",
+  "description": "사진을 찍거나 불러와서 PDF로 만드는 무료 스캐너",
+  "author": "BraveKoon",
+  "private": true,
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:mac": "electron-builder --mac pkg --universal"
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.bravekoon.sketchscan",
+    "productName": "SketchScan",
+    "copyright": "Copyright © BraveKoon",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "SketchScan-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "language": "1042",
+      "shortcutName": "SketchScan"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "pkg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "SketchScan.${ext}",
+      "extendInfo": {
+        "NSCameraUsageDescription": "문서를 카메라로 촬영해 PDF로 만들기 위해 카메라 접근이 필요합니다."
+      }
+    },
+    "pkg": {
+      "installLocation": "/Applications",
+      "allowAnywhere": true,
+      "allowCurrentUserHome": false
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BraveKoon/SketchScan.git"
+  },
+  "homepage": "https://github.com/BraveKoon/SketchScan"
+}

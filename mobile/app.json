@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "SketchScan",
+    "slug": "sketchscan",
+    "scheme": "sketchscan",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "platforms": ["ios"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.bravekoon.sketchscan",
+      "buildNumber": "1",
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "plugins": [
+      ["expo-camera", {
+        "cameraPermission": "문서를 촬영해 PDF로 만들기 위해 카메라 접근이 필요합니다.",
+        "microphonePermission": false,
+        "recordAudioAndroid": false
+      }],
+      ["expo-image-picker", {
+        "photosPermission": "사진 앨범의 이미지를 PDF로 만들기 위해 사진 접근이 필요합니다.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }],
+      ["expo-splash-screen", { "backgroundColor": "#F4F1EA", "image": "./assets/splash-icon.png", "imageWidth": 160 }]
+    ]
+  }
+}

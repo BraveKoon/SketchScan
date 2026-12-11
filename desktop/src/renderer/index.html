@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; script-src 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SketchScan</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true"></span><span class="brand-name">SketchScan</span></div>
+    <div class="topbar-actions" id="topActions" hidden>
+      <button class="btn ghost" id="btnAdd">＋ 사진 추가</button>
+      <button class="btn ghost" id="btnCam">📷 카메라</button>
+      <button class="btn primary" id="btnExport">PDF 만들기</button>
+    </div>
+  </header>
+
+  <main id="empty" class="empty">
+    <div class="drop" id="dropzone">
+      <div class="drop-art" aria-hidden="true"><span></span></div>
+      <h1>문서를 PDF로 만들어 보세요</h1>
+      <p class="lead">사진을 끌어다 놓거나, 카메라로 바로 찍으면 돼요.</p>
+      <div class="drop-actions">
+        <button class="btn primary big" id="btnPick">사진 선택하기</button>
+        <button class="btn secondary big" id="btnCam2">📷 카메라로 스캔</button>
+      </div>
+      <ul class="perks">
+        <li>페이지 수 제한 없음</li><li>워터마크 없음</li><li>광고·로그인 없음</li><li>인터넷 없이 내 컴퓨터 안에서만 처리</li>
+      </ul>
+    </div>
+  </main>
+
+  <main id="workspace" class="workspace" hidden>
+    <section class="pages" aria-label="페이지 목록">
+      <div class="pages-head"><strong id="count">0장</strong><span class="muted">끌어서 순서를 바꿀 수 있어요</span></div>
+      <div class="grid" id="grid"></div>
+    </section>
+    <aside class="editor" aria-label="페이지 편집">
+      <div class="preview" id="preview"><canvas id="previewCanvas"></canvas></div>
+      <div class="editor-title" id="editorTitle"></div>
+      <div class="chips" id="filters" role="radiogroup" aria-label="필터"></div>
+      <div class="tools">
+        <button class="btn tool" id="btnRotL" title="왼쪽으로 회전">↺ 왼쪽</button>
+        <button class="btn tool" id="btnRotR" title="오른쪽으로 회전">↻ 오른쪽</button>
+        <button class="btn tool" id="btnPrev" title="앞으로 이동">← 앞으로</button>
+        <button class="btn tool" id="btnNext" title="뒤로 이동">뒤로 →</button>
+      </div>
+      <div class="tools">
+        <button class="btn tool wide" id="btnAll">이 필터를 모든 페이지에</button>
+        <button class="btn tool danger" id="btnDel">🗑 삭제</button>
+      </div>
+    </aside>
+  </main>
+
+  <input type="file" id="fileInput" accept="image/*" multiple hidden />
+
+  <dialog id="exportDialog" class="sheet">
+    <form method="dialog" id="exportForm">
+      <h2>PDF 만들기</h2>
+      <label class="field"><span>파일 이름</span><input id="exName" type="text" maxlength="80" autocomplete="off" /></label>
+      <div class="field"><span>용지</span>
+        <div class="seg" id="exSize" role="radiogroup">
+          <button type="button" data-v="a4" class="on">A4</button><button type="button" data-v="letter">Letter</button><button type="button" data-v="fit">이미지 크기</button>
+        </div></div>
+      <div class="field"><span>여백</span>
+        <div class="seg" id="exMargin" role="radiogroup"><button type="button" data-v="1" class="on">있음</button><button type="button" data-v="0">없음</button></div></div>
+      <div class="field"><span>화질</span>
+        <div class="seg" id="exQuality" role="radiogroup">
+          <button type="button" data-v="small">작게</button><button type="button" data-v="normal" class="on">보통</button><button type="button" data-v="high">선명</button>
+        </div></div>
+      <p class="hint">모든 기능이 무료예요. 워터마크나 페이지 제한이 없어요.</p>
+      <p class="status" id="exStatus" role="status"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" id="exCancel">닫기</button>
+        <button type="button" class="btn primary" id="exGo">PDF 만들기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="doneDialog" class="sheet">
+    <div class="done-check" aria-hidden="true">✓</div>
+    <h2>PDF가 만들어졌어요</h2>
+    <p class="muted" id="doneInfo"></p>
+    <div class="sheet-actions col">
+      <button class="btn primary" id="doneOpen">PDF 열기</button>
+      <button class="btn secondary" id="doneReveal">폴더에서 보기</button>
+      <button class="btn ghost" id="doneNew">새 스캔 시작</button>
+      <button class="btn ghost" id="doneClose">계속 편집</button>
+    </div>
+  </dialog>
+
+  <dialog id="camDialog" class="cam">
+    <video id="camVideo" autoplay playsinline muted></video>
+    <div class="cam-guide" aria-hidden="true"></div>
+    <p class="cam-msg" id="camMsg"></p>
+    <div class="cam-bar">
+      <span class="cam-count" id="camCount">0장</span>
+      <button class="shutter" id="camShot" aria-label="촬영"></button>
+      <button class="btn primary" id="camDone">완료</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
