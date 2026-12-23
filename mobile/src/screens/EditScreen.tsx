@@ -31,7 +31,7 @@ export function EditScreen({ pages, index, onIndex, onChange, onChangeAll, onMov
       </View>
 
       <View style={styles.preview}>
-        <PageImage page={page} width={width - 32} height={previewH} />
+        <PageImage page={page} width={width - 40} height={previewH} />
       </View>
 
       <ScrollView contentContainerStyle={styles.panel} bounces={false}>
@@ -44,7 +44,7 @@ export function EditScreen({ pages, index, onIndex, onChange, onChangeAll, onMov
         <View style={styles.chips}>
           {FILTERS.map((f) => <Chip key={f.id} label={f.label} selected={page.filter === f.id} onPress={() => onChange(page.id, { filter: f.id })} />)}
         </View>
-        <Text style={styles.hint}>{FILTERS.find((f) => f.id === page.filter)?.hint} · 미리보기는 근사치이며 PDF에는 정확히 적용돼요</Text>
+        <Text style={styles.hint}>{FILTERS.find((f) => f.id === page.filter)?.hint} · 미리보기는 근사치이며 저장할 때 정확히 적용돼요</Text>
         <Button variant="ghost" label="이 필터를 모든 페이지에 적용" onPress={() => onChangeAll(page.filter)} />
 
         <Text style={styles.label}>편집</Text>
@@ -64,12 +64,12 @@ export function EditScreen({ pages, index, onIndex, onChange, onChangeAll, onMov
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 6 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 12 },
   back: { width: 60, fontSize: 17, fontWeight: '700', color: colors.accentPress },
   title: { fontSize: 17, fontWeight: '800', color: colors.text },
-  preview: { marginHorizontal: 16, borderRadius: radius.md, backgroundColor: colors.sunken, overflow: 'hidden', alignItems: 'center' },
-  panel: { padding: 16, paddingBottom: 40, gap: 10 },
-  row: { flexDirection: 'row', gap: 10 },
+  preview: { marginHorizontal: 20, borderRadius: radius.lg, backgroundColor: colors.sunken, overflow: 'hidden', alignItems: 'center' },
+  panel: { padding: 20, paddingBottom: 40, gap: 12 },
+  row: { flexDirection: 'row', gap: 12 },
   flex: { flex: 1 },
   label: { marginTop: 6, fontSize: 13, fontWeight: '800', color: colors.sub },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

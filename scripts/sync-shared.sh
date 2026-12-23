@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 targets=(mobile/src/shared desktop/src/shared)
-files=(filters.js filters.d.ts pdf.js pdf.d.ts)
+files=(filters.js filters.d.ts pdf.js pdf.d.ts hwp.js hwp.d.ts)
 status=0
 for t in "${targets[@]}"; do
   mkdir -p "$t"

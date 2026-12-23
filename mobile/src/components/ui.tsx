@@ -4,8 +4,8 @@ import { colors, radius } from '../theme';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
-export function Button({ label, onPress, variant = 'primary', big, disabled, style }: {
-  label: string; onPress: () => void; variant?: Variant; big?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>;
+export function Button({ label, onPress, variant = 'primary', big, small, disabled, style }: {
+  label: string; onPress: () => void; variant?: Variant; big?: boolean; small?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   return (
     <Pressable
@@ -15,7 +15,7 @@ export function Button({ label, onPress, variant = 'primary', big, disabled, sty
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.btn, big && styles.big,
+        styles.btn, big && styles.big, small && styles.small,
         variant === 'primary' && { backgroundColor: pressed ? colors.accentPress : colors.accent },
         variant === 'secondary' && { backgroundColor: pressed ? colors.sunken : colors.surface, borderWidth: 1.5, borderColor: colors.border },
         variant === 'ghost' && { backgroundColor: pressed ? colors.sunken : 'transparent' },
@@ -24,7 +24,7 @@ export function Button({ label, onPress, variant = 'primary', big, disabled, sty
         style,
       ]}
     >
-      <Text style={[styles.btnText, big && styles.bigText,
+      <Text style={[styles.btnText, big && styles.bigText, small && styles.smallText,
         variant === 'primary' && { color: '#fff' }, variant === 'danger' && { color: colors.danger }]}>{label}</Text>
     </Pressable>
   );
@@ -76,6 +76,8 @@ const styles = StyleSheet.create({
   big: { minHeight: 58, borderRadius: radius.md + 2 },
   btnText: { fontSize: 16, fontWeight: '700', color: colors.text },
   bigText: { fontSize: 18 },
+  small: { minHeight: 42, paddingHorizontal: 14 },
+  smallText: { fontSize: 15 },
   chip: { paddingVertical: 9, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface },
   chipText: { fontSize: 15, fontWeight: '700', color: colors.text },
   seg: { flexDirection: 'row', backgroundColor: colors.sunken, borderRadius: radius.md - 2, padding: 3, gap: 3 },

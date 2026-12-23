@@ -14,7 +14,10 @@ export interface ScanPage {
 export type PaperSize = 'a4' | 'letter' | 'fit';
 export type Quality = 'small' | 'normal' | 'high';
 
+export type ExportFormat = 'pdf' | 'hwpx' | 'hwp';
+
 export interface ExportSettings {
+  format: ExportFormat;
   name: string;
   size: PaperSize;
   margin: boolean;
