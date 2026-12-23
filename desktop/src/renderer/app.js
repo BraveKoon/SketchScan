@@ -1,11 +1,16 @@
 import { FILTERS, applyFilter } from '../shared/filters.js';
+import { isHwpName } from '../shared/hwp.js';
+import { makeHwp, readHwp } from './hwp-engine.js';
 import { defaultName } from './pdf-name.js';
 
 const $ = (id) => document.getElementById(id);
 const QUALITY = { small: { maxDim: 1300, jpeg: 0.6 }, normal: { maxDim: 1900, jpeg: 0.78 }, high: { maxDim: 2800, jpeg: 0.9 } };
 
-/** @type {{pages: Array<{id:number,bitmap:ImageBitmap,name:string,rotation:number,filter:string}>, selected:number, nextId:number}} */
-const state = { pages: [], selected: -1, nextId: 1 };
+/**
+ * `docId` is null until the first page arrives; from then on every change is autosaved under it.
+ * @type {{docId:string|null, name:string, settings:object, pages: Array<{id:string,bitmap:ImageBitmap,bytes:ArrayBuffer,name:string,rotation:number,filter:string,stored:boolean}>, selected:number, shots:number}}
+ */
+const state = { docId: null, name: '', settings: {}, pages: [], selected: -1, shots: 0 };
 const renderCache = new Map();
 let lastSaved = null;
 
@@ -17,7 +22,10 @@ function toast(msg) {
   toast.t = setTimeout(() => { el.hidden = true; }, 2600);
 }
 const selectedPage = () => state.pages[state.selected];
-const modalOpen = () => document.querySelector('dialog[open]') !== null;
+const modalOpen = () => !$('busy').hidden || document.querySelector('dialog[open]') !== null;
+
+function busy(text) { $('busyText').textContent = text ?? ''; $('busy').hidden = !text; }
+const toJpeg = (canvas, q) => new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('이미지를 만들지 못했어요'))), 'image/jpeg', q));
 
 /** Draws a page (rotation + filter) onto a fresh canvas no larger than maxDim. */
 function renderPage(page, maxDim) {
@@ -54,26 +62,120 @@ function blit(src, dst) {
   dst.getContext('2d').drawImage(src, 0, 0);
 }
 
+// ---------- autosave ----------
+// One writer at a time; changes made while it runs trigger exactly one more pass.
+const saver = { dirty: false, running: null };
+function saveSoon() {
+  saver.dirty = true;
+  saver.running ??= (async () => {
+    try {
+      while (saver.dirty) { saver.dirty = false; await saveNow(); }
+    } catch (err) {
+      saver.dirty = false;
+      toast(`자동 저장을 못 했어요: ${err?.message ?? err}`);
+    } finally { saver.running = null; }
+  })();
+  return saver.running;
+}
+async function saveNow() {
+  const { docId, name, settings } = state;
+  if (!docId) return;
+  const lib = window.sketchscan.library;
+  if (!state.pages.length) { await lib.remove(docId); return; }
+  const pages = [...state.pages];
+  const meta = pages.map(({ id, name: n, rotation, filter }) => ({ id, name: n, rotation, filter }));
+  const thumb = await (await toJpeg(renderPage(pages[0], 340), 0.8)).arrayBuffer();
+  for (const p of pages) {
+    if (p.stored) continue;
+    await lib.savePage(docId, p.id, p.bytes);
+    p.stored = true; p.bytes = null; // the file on disk is the copy from now on
+  }
+  await lib.saveDoc(docId, { name, settings, pages: meta, thumb });
+}
+const flush = () => saver.running ?? Promise.resolve();
+
 // ---------- adding pages ----------
-async function addBitmaps(items) {
-  for (const { bitmap, name } of items) {
-    state.pages.push({ id: state.nextId++, bitmap, name, rotation: 0, filter: 'original' });
+/** @param {Array<{blob: Blob, name: string}>} items */
+async function addImages(items, docName) {
+  const added = [];
+  for (const { blob, name } of items) {
+    try {
+      const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      added.push({ id: crypto.randomUUID(), bitmap, bytes: await blob.arrayBuffer(), name, rotation: 0, filter: 'original', stored: false });
+    } catch { toast(`"${name}"을(를) 열 수 없어요`); }
   }
-  if (items.length) {
-    state.selected = state.pages.length - 1;
-    render();
-  }
+  if (!added.length) return;
+  if (!state.docId) { state.docId = crypto.randomUUID(); state.name = docName || defaultName(); state.settings = {}; }
+  state.pages.push(...added);
+  state.selected = state.pages.length - 1;
+  render(); saveSoon();
 }
 
 async function addFiles(fileList) {
-  const files = [...fileList].filter((f) => f.type.startsWith('image/'));
-  if (!files.length) { toast('이미지 파일(JPG, PNG 등)만 추가할 수 있어요'); return; }
-  const items = [];
+  const files = [...fileList].filter((f) => f.type.startsWith('image/') || isHwpName(f.name));
+  if (!files.length) { toast('이미지(JPG, PNG 등)나 한글(hwp, hwpx) 파일만 추가할 수 있어요'); return; }
   for (const f of files) {
-    try { items.push({ bitmap: await createImageBitmap(f, { imageOrientation: 'from-image' }), name: f.name }); }
-    catch { toast(`"${f.name}"을(를) 열 수 없어요`); }
+    if (!isHwpName(f.name)) { await addImages([{ blob: f, name: f.name }]); continue; }
+    const base = f.name.replace(/\.hwpx?$/i, '');
+    try {
+      busy(`"${f.name}" 여는 중…`);
+      await new Promise((r) => setTimeout(r, 30)); // paint before the engine blocks the thread
+      const items = [];
+      await readHwp(new Uint8Array(await f.arrayBuffer()), async ({ canvas, index, total }) => {
+        items.push({ blob: await toJpeg(canvas, 0.92), name: `${base} ${index + 1}쪽` });
+        busy(`"${f.name}" 여는 중… ${index + 1}/${total}쪽`);
+      });
+      await addImages(items, base);
+    } catch (err) { toast(err?.message ?? String(err)); } finally { busy(null); }
   }
-  await addBitmaps(items);
+}
+
+// ---------- recent documents ----------
+let thumbUrls = [];
+const when = (t) => new Date(t).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+async function renderRecents() {
+  let docs = [];
+  try { docs = await window.sketchscan.library.list(); } catch { toast('최근 파일을 불러오지 못했어요'); }
+  thumbUrls.forEach((u) => URL.revokeObjectURL(u)); thumbUrls = [];
+  $('recents').hidden = !docs.length;
+  $('empty').classList.toggle('has-recents', docs.length > 0);
+  $('recentGrid').replaceChildren(...docs.map((d) => {
+    const card = document.createElement('div'); card.className = 'recent';
+    const open = document.createElement('button'); open.className = 'recent-open';
+    const img = document.createElement('img'); img.className = 'recent-thumb'; img.alt = '';
+    if (d.thumb) { const u = URL.createObjectURL(new Blob([d.thumb], { type: 'image/jpeg' })); thumbUrls.push(u); img.src = u; }
+    const name = document.createElement('span'); name.className = 'recent-name'; name.textContent = d.name; name.title = d.name;
+    const meta = document.createElement('span'); meta.className = 'recent-meta'; meta.textContent = `${d.pageCount}장 · ${when(d.updatedAt)}`;
+    open.append(img, name, meta);
+    open.addEventListener('click', () => openRecent(d.id));
+    const del = document.createElement('button'); del.className = 'recent-del'; del.textContent = '✕';
+    del.setAttribute('aria-label', `${d.name} 삭제`);
+    del.addEventListener('click', () => askDelete(d));
+    card.append(open, del);
+    return card;
+  }));
+}
+async function openRecent(id) {
+  busy('불러오는 중…');
+  try {
+    const d = await window.sketchscan.library.load(id);
+    const pages = [];
+    let broken = d.missing;
+    for (const { bytes, ...p } of d.pages) {
+      try { pages.push({ ...p, bitmap: await createImageBitmap(new Blob([bytes]), { imageOrientation: 'from-image' }), bytes: null, stored: true }); }
+      catch { broken++; }
+    }
+    if (!pages.length) { toast('이 문서의 이미지를 찾을 수 없어요'); return; }
+    Object.assign(state, { docId: id, name: d.name, settings: d.settings ?? {}, pages, selected: 0 });
+    if (broken) toast(`${broken}장은 불러오지 못했어요`);
+    render();
+  } catch { toast('문서를 열지 못했어요'); } finally { busy(null); }
+}
+let deleting = null;
+function askDelete(d) {
+  deleting = d.id;
+  $('deleteInfo').textContent = `"${d.name}" ${d.pageCount}장이 이 컴퓨터의 최근 파일에서 지워져요. 이미 저장한 PDF·한글 파일은 그대로 있어요.`;
+  $('deleteDialog').showModal();
 }
 
 // ---------- rendering the UI ----------
@@ -130,7 +232,7 @@ function renderEditor() {
     const b = document.createElement('button');
     b.className = 'chip'; b.textContent = f.label; b.title = f.hint;
     b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(page.filter === f.id));
-    b.addEventListener('click', () => { page.filter = f.id; render(); });
+    b.addEventListener('click', () => { page.filter = f.id; render(); saveSoon(); });
     chips.append(b);
   }
   $('btnPrev').disabled = state.selected === 0;
@@ -143,12 +245,12 @@ function movePage(from, to) {
   const [p] = state.pages.splice(from, 1);
   state.pages.splice(to, 0, p);
   state.selected = to;
-  render();
+  render(); saveSoon();
 }
 function rotate(delta) {
   const p = selectedPage(); if (!p) return;
   p.rotation = (p.rotation + delta + 360) % 360;
-  render();
+  render(); saveSoon();
 }
 function deleteSelected() {
   if (state.selected < 0) return;
@@ -156,13 +258,19 @@ function deleteSelected() {
   gone.bitmap.close?.();
   for (const k of [...renderCache.keys()]) if (k.startsWith(`${gone.id}:`)) renderCache.delete(k);
   state.selected = Math.min(state.selected, state.pages.length - 1);
-  render();
+  const emptied = !state.pages.length;
+  const saved = saveSoon();
+  if (emptied) saved.then(goHome); else render();
   toast('페이지를 삭제했어요');
 }
-function reset() {
+/** Leaves the document (already autosaved) and shows the recent files. */
+async function goHome() {
+  await flush();
   state.pages.forEach((p) => p.bitmap.close?.());
-  state.pages = []; state.selected = -1; renderCache.clear(); lastSaved = null;
+  Object.assign(state, { docId: null, name: '', settings: {}, pages: [], selected: -1 });
+  renderCache.clear(); lastSaved = null;
   render();
+  await renderRecents();
 }
 
 // ---------- camera ----------
@@ -190,9 +298,10 @@ async function shoot() {
   const c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext('2d').drawImage(v, 0, 0);
-  camShots++;
+  const blob = await toJpeg(c, 0.95);
+  camShots++; state.shots++;
   $('camCount').textContent = `${camShots}장`;
-  await addBitmaps([{ bitmap: await createImageBitmap(c), name: `카메라 ${state.nextId}` }]);
+  await addImages([{ blob, name: `카메라 ${state.shots}` }]);
 }
 
 // ---------- export ----------
@@ -200,15 +309,23 @@ const seg = (id) => $(id).querySelector('.on').dataset.v;
 function bindSeg(id) {
   $(id).addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    setSeg(id, b.dataset.v);
   });
 }
-['exSize', 'exMargin', 'exQuality'].forEach(bindSeg);
+function setSeg(id, value) {
+  $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === value));
+  if (id === 'exFormat') $('exHwpHint').hidden = value === 'pdf';
+}
+['exFormat', 'exSize', 'exMargin', 'exQuality'].forEach(bindSeg);
 
-async function exportPdf() {
+async function exportDoc() {
   const status = $('exStatus'), go = $('exGo');
   const q = QUALITY[seg('exQuality')];
   const name = $('exName').value.trim() || defaultName();
+  const format = seg('exFormat');
+  const options = { size: seg('exSize'), margin: seg('exMargin') === '1' };
+  state.name = name; state.settings = { ...options, format, quality: seg('exQuality') };
+  saveSoon();
   go.disabled = true;
   try {
     const pages = [];
@@ -216,11 +333,17 @@ async function exportPdf() {
       status.textContent = `페이지 처리 중… ${i + 1}/${state.pages.length}`;
       await new Promise((r) => setTimeout(r, 0));
       const canvas = renderPage(state.pages[i], q.maxDim);
-      const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', q.jpeg));
+      const blob = await toJpeg(canvas, q.jpeg);
       pages.push({ bytes: await blob.arrayBuffer(), width: canvas.width, height: canvas.height });
     }
+    let bytes;
+    if (format !== 'pdf') {
+      status.textContent = '한글 문서 만드는 중…';
+      await new Promise((r) => setTimeout(r, 30));
+      bytes = await makeHwp(pages.map((p) => ({ ...p, bytes: new Uint8Array(p.bytes) })), { ...options, format });
+    }
     status.textContent = '저장할 위치를 골라 주세요';
-    const res = await window.sketchscan.savePdf({ pages, name, options: { size: seg('exSize'), margin: seg('exMargin') === '1' } });
+    const res = await window.sketchscan.exportDoc({ format, name, options, ...(bytes ? { bytes } : { pages }) });
     if (!res.saved) { status.textContent = '저장을 취소했어요'; return; }
     lastSaved = res;
     $('exportDialog').close();
@@ -228,7 +351,7 @@ async function exportPdf() {
     $('doneInfo').textContent = `${state.pages.length}페이지 · ${mb >= 1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round(res.size / 1024)) + ' KB'}`;
     $('doneDialog').showModal();
   } catch (err) {
-    status.textContent = `PDF를 만들지 못했어요: ${err?.message ?? err}`;
+    status.textContent = `파일을 만들지 못했어요: ${err?.message ?? err}`;
   } finally { go.disabled = false; }
 }
 
@@ -237,7 +360,7 @@ const fileInput = $('fileInput');
 const pick = () => fileInput.click();
 $('btnPick').addEventListener('click', pick);
 $('btnAdd').addEventListener('click', pick);
-fileInput.addEventListener('change', async () => { await addFiles(fileInput.files); fileInput.value = ''; });
+fileInput.addEventListener('change', async () => { const files = [...fileInput.files]; fileInput.value = ''; await addFiles(files); });
 $('btnCam').addEventListener('click', openCamera);
 $('btnCam2').addEventListener('click', openCamera);
 $('camShot').addEventListener('click', shoot);
@@ -251,19 +374,29 @@ $('btnDel').addEventListener('click', deleteSelected);
 $('btnAll').addEventListener('click', () => {
   const p = selectedPage(); if (!p) return;
   state.pages.forEach((x) => { x.filter = p.filter; });
-  render(); toast('모든 페이지에 적용했어요');
+  render(); saveSoon(); toast('모든 페이지에 적용했어요');
 });
 $('btnExport').addEventListener('click', () => {
-  $('exName').value = defaultName(); $('exStatus').textContent = '';
+  const { format = 'pdf', size = 'a4', margin = true, quality = 'normal' } = state.settings;
+  setSeg('exFormat', format); setSeg('exSize', size); setSeg('exMargin', margin ? '1' : '0'); setSeg('exQuality', quality);
+  $('exName').value = state.name; $('exStatus').textContent = '';
   $('exportDialog').showModal(); $('exName').select();
 });
 $('exCancel').addEventListener('click', () => $('exportDialog').close());
-$('exGo').addEventListener('click', exportPdf);
-$('exName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); exportPdf(); } });
+$('exGo').addEventListener('click', exportDoc);
+$('exName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); exportDoc(); } });
 $('doneOpen').addEventListener('click', () => lastSaved && window.sketchscan.openFile(lastSaved.path));
 $('doneReveal').addEventListener('click', () => lastSaved && window.sketchscan.revealFile(lastSaved.path));
 $('doneClose').addEventListener('click', () => $('doneDialog').close());
-$('doneNew').addEventListener('click', () => { $('doneDialog').close(); reset(); });
+$('doneNew').addEventListener('click', () => { $('doneDialog').close(); goHome(); });
+$('btnHome').addEventListener('click', goHome);
+$('deleteNo').addEventListener('click', () => $('deleteDialog').close());
+$('deleteYes').addEventListener('click', async () => {
+  $('deleteDialog').close();
+  try { await window.sketchscan.library.remove(deleting); } catch { toast('삭제하지 못했어요'); }
+  await renderRecents();
+});
+window.sketchscan.onFlush(flush);
 
 // drag & drop images anywhere
 const zone = $('dropzone');
@@ -282,5 +415,6 @@ window.addEventListener('keydown', (e) => {
 });
 
 // test hook for automated UI checks (no effect for users)
-window.__sketchscan = { addBitmaps, state };
+window.__sketchscan = { addFiles, state, flush };
 render();
+renderRecents();

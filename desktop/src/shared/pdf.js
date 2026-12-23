@@ -50,8 +50,8 @@ export function defaultName(date = new Date()) {
   return `스캔_${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}_${pad2(date.getHours())}${pad2(date.getMinutes())}`;
 }
 
-/** Makes a user-typed name safe as a file name and guarantees a .pdf extension. */
-export function safeFileName(name) {
-  const base = String(name ?? '').replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 80);
-  return `${base || defaultName()}.pdf`;
+/** Makes a user-typed name safe as a file name and guarantees the wanted extension. */
+export function safeFileName(name, ext = 'pdf') {
+  const base = String(name ?? '').replace(/\.(pdf|hwpx?)$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 80);
+  return `${base || defaultName()}.${ext}`;
 }

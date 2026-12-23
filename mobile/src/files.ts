@@ -1,16 +1,13 @@
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
-import type { ScanPage } from './types';
+import { isHwpName } from './shared/hwp';
+import type { ExportFormat } from './types';
 
-let counter = 0;
-export const newId = () => `${Date.now().toString(36)}-${counter++}`;
+export interface Photo { uri: string; width: number; height: number }
 
-export function makePage(uri: string, width: number, height: number): ScanPage {
-  return { id: newId(), uri, width, height, rotation: 0, filter: 'original' };
-}
-
-export async function pickPhotos(): Promise<ScanPage[]> {
+export async function pickPhotos(): Promise<Photo[]> {
   const res = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: true,
@@ -18,24 +15,34 @@ export async function pickPhotos(): Promise<ScanPage[]> {
     orderedSelection: true,
   });
   if (res.canceled) return [];
-  return res.assets.map((a) => makePage(a.uri, a.width, a.height));
+  return res.assets.map((a) => ({ uri: a.uri, width: a.width, height: a.height }));
 }
 
-export function saveToCache(name: string, bytes: Uint8Array): File {
+/** iOS has no built-in type for .hwp/.hwpx, so every file is selectable and the extension is checked here. */
+export async function pickHwp(): Promise<{ name: string; base64: string } | null> {
+  const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+  if (res.canceled) return null;
+  const { name, uri } = res.assets[0];
+  if (!isHwpName(name)) throw new Error('한글 파일(hwp, hwpx)만 열 수 있어요');
+  return { name: name.replace(/\.hwpx?$/i, ''), base64: await new File(uri).base64() };
+}
+
+export async function saveToCache(name: string, bytes: Uint8Array): Promise<File> {
   const file = new File(Paths.cache, name);
   file.create({ overwrite: true });
-  file.write(bytes);
+  await file.write(bytes);
   return file;
 }
 
-/** Opens the iOS share sheet ("Save to Files", AirDrop, Mail, Messages…). */
-export async function shareFile(file: File) {
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: '스캔 PDF 저장·공유' });
-  }
-}
+const TYPES: Record<ExportFormat, { mimeType: string; UTI: string }> = {
+  pdf: { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' },
+  hwpx: { mimeType: 'application/vnd.hancom.hwpx', UTI: 'public.data' },
+  hwp: { mimeType: 'application/vnd.hancom.hwp', UTI: 'public.data' },
+};
 
-export function formatSize(n: number): string {
-  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+/** Opens the iOS share sheet ("Save to Files", AirDrop, Mail, Messages…). */
+export async function shareFile(file: File, format: ExportFormat) {
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(file.uri, { ...TYPES[format], dialogTitle: '스캔 파일 저장·공유' });
+  }
 }

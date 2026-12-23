@@ -11,3 +11,4 @@ dist
 *.p12
 *.pem
 *.mobileprovision
+/mobile/assets/generated

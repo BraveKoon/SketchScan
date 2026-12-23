@@ -4,12 +4,12 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/ui';
-import { makePage } from '../files';
+import type { Photo } from '../files';
 import { colors } from '../theme';
 import type { ScanPage } from '../types';
 
 export function CameraScreen({ shots, onShot, onDone, onClose, onImport }: {
-  shots: ScanPage[]; onShot: (p: ScanPage) => void; onDone: () => void; onClose: () => void; onImport: () => void;
+  shots: ScanPage[]; onShot: (p: Photo) => Promise<void>; onDone: () => void; onClose: () => void; onImport: () => void;
 }) {
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
@@ -40,7 +40,7 @@ export function CameraScreen({ shots, onShot, onDone, onClose, onImport }: {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       const pic = await camera.current.takePictureAsync({ quality: 0.92, skipProcessing: false });
-      onShot(makePage(pic.uri, pic.width, pic.height));
+      await onShot({ uri: pic.uri, width: pic.width, height: pic.height });
     } finally { setBusy(false); }
   };
 

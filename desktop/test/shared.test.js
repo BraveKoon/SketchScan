@@ -88,6 +88,8 @@ test('buildPdf "fit" matches the image aspect ratio; letter works; empty throws'
 
 test('file names are sanitized and always end in .pdf', () => {
   assert.equal(safeFileName('내 문서: 1/2?.pdf'), '내 문서_ 1_2_.pdf');
+  assert.equal(safeFileName('공문.pdf', 'hwpx'), '공문.hwpx');
+  assert.equal(safeFileName('공문.hwp', 'pdf'), '공문.pdf');
   assert.match(safeFileName('   '), /^스캔_\d{4}-\d{2}-\d{2}_\d{4}\.pdf$/);
   assert.equal(defaultName(new Date(2026, 11, 3, 9, 5)), '스캔_2026-12-03_0905');
 });

@@ -6,8 +6,8 @@ import { PageImage } from '../components/PageImage';
 import { colors, radius, shadow } from '../theme';
 import type { ScanPage } from '../types';
 
-export function PagesScreen({ pages, onOpen, onAddCamera, onAddPhotos, onExport, onBack }: {
-  pages: ScanPage[]; onOpen: (index: number) => void; onAddCamera: () => void; onAddPhotos: () => void; onExport: () => void; onBack: () => void;
+export function PagesScreen({ pages, name, onOpen, onAddCamera, onAddPhotos, onAddHwp, onExport, onBack }: {
+  pages: ScanPage[]; name: string; onOpen: (index: number) => void; onAddCamera: () => void; onAddPhotos: () => void; onAddHwp: () => void; onExport: () => void; onBack: () => void;
 }) {
   const { width } = useWindowDimensions();
   const gap = 14, pad = 18;
@@ -17,10 +17,11 @@ export function PagesScreen({ pages, onOpen, onAddCamera, onAddPhotos, onExport,
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="처음으로" onPress={onBack} hitSlop={10}><Text style={styles.back}>‹ 처음으로</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="최근 파일로" onPress={onBack} hitSlop={10}><Text style={styles.back}>‹ 최근 파일</Text></Pressable>
         <Text style={styles.count}>{pages.length}장</Text>
       </View>
-      <Text style={styles.tip}>페이지를 눌러 필터·회전·순서를 바꿀 수 있어요</Text>
+      <Text style={styles.name} numberOfLines={1}>{name}</Text>
+      <Text style={styles.tip}>자동 저장돼요 · 페이지를 누르면 편집할 수 있어요</Text>
       <FlatList
         data={pages}
         keyExtractor={(p) => p.id}
@@ -39,8 +40,9 @@ export function PagesScreen({ pages, onOpen, onAddCamera, onAddPhotos, onExport,
         <View style={styles.barRow}>
           <Button variant="secondary" label="＋ 촬영" onPress={onAddCamera} style={{ flex: 1 }} />
           <Button variant="secondary" label="＋ 앨범" onPress={onAddPhotos} style={{ flex: 1 }} />
+          <Button variant="secondary" label="＋ 한글" onPress={onAddHwp} style={{ flex: 1 }} />
         </View>
-        <Button big label={`PDF 만들기 (${pages.length}장)`} onPress={onExport} />
+        <Button big label={`파일로 저장 (${pages.length}장)`} onPress={onExport} />
       </View>
     </SafeAreaView>
   );
@@ -51,6 +53,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 2 },
   back: { fontSize: 17, fontWeight: '700', color: colors.accentPress },
   count: { fontSize: 20, fontWeight: '800', color: colors.text },
+  name: { paddingHorizontal: 18, fontSize: 20, fontWeight: '800', color: colors.text },
   tip: { paddingHorizontal: 18, paddingBottom: 12, color: colors.sub, fontSize: 14 },
   tile: { backgroundColor: colors.surface, borderRadius: radius.md, padding: 8, borderWidth: 1, borderColor: colors.border, ...shadow },
   thumb: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.sunken },

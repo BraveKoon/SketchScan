@@ -2,6 +2,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { toByteArray as decodeBase64 } from 'base64-js';
 import * as jpeg from 'jpeg-js';
 import { applyFilter } from './shared/filters';
+import type { HwpHandle } from './HwpHost';
 import { buildPdf, safeFileName } from './shared/pdf';
 import type { ExportSettings, Quality, ScanPage } from './types';
 
@@ -36,8 +37,9 @@ async function renderPage(page: ScanPage, q: { maxDim: number; jpeg: number }) {
   return { bytes, width: out.width, height: out.height };
 }
 
-/** Renders every page (rotation + filter + resize) and assembles the PDF bytes. */
-export async function exportPdf(
+/** Renders every page (rotation + filter + resize) and assembles the PDF or HWP/HWPX bytes. */
+export async function exportDoc(
+  hwp: HwpHandle | null,
   pages: ScanPage[],
   settings: ExportSettings,
   onProgress: (done: number, total: number) => void,
@@ -50,7 +52,11 @@ export async function exportPdf(
     rendered.push({ ...(await renderPage(pages[i], q)), type: 'jpg' as const });
   }
   onProgress(pages.length, pages.length);
-  const fileName = safeFileName(settings.name);
+  const fileName = safeFileName(settings.name, settings.format);
+  if (settings.format !== 'pdf') {
+    if (!hwp) throw new Error('한글 엔진이 준비되지 않았어요');
+    return { bytes: await hwp.build(rendered, { format: settings.format, size: settings.size, margin: settings.margin }), fileName };
+  }
   const bytes = await buildPdf(rendered, { size: settings.size, margin: settings.margin, title: fileName.replace(/\.pdf$/i, '') });
   return { bytes, fileName };
 }
